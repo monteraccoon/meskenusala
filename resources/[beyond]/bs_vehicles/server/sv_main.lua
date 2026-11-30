@@ -1506,13 +1506,47 @@ end)
 
 exports.bs_core:RegisterModule('vehicles', { side = 'server', version = '1.0.0', ready = true })
 
+-- Prize cars (Vehicles.Prize.models) keep their owner when they are lockpicked
+local function isPrize(model)
+    local name = tostring(model or ''):lower()
+    for _, m in ipairs((Vehicles.Prize and Vehicles.Prize.models) or {}) do
+        if tostring(m):lower() == name then return true end
+    end
+    return false
+end
+
 -- Narrow globals for sv_world.lua, which adds world spawns, fitting, wrecks and lockpicking on top of the registry
 VehReg = {
     forget = function(plate) Registry[plate], dirty[plate], lease[plate], driver[plate] = nil, nil, nil, nil end,
     get = get, save = save, touch = touch, clean = clean, payload = payload,
     charIdOf = charIdOf, hasKey = hasKey, nearPlate = nearPlate,
     registry = Registry, dirty = dirty, generatePlate = generatePlate, normalise = normalise,
+    isPrize = isPrize,
 }
+
+-- Staff grant: an owned car, put away in storage. Returns the plate, or nil and a reason.
+-- The caller decides where the car shows up for the player (bs_pass keeps the garage list).
+exports('CreateStored', function(charId, model, plate)
+    charId = tonumber(charId)
+    model = type(model) == 'string' and model:lower() or nil
+    if not charId or not model or not model:match('^[%w_]+$') or #model > 32 then return nil, 'bad model' end
+
+    if plate ~= nil and plate ~= '' then
+        plate = clean(plate)
+        if not plate then return nil, 'bad plate' end
+        if get(plate) then return nil, 'plate already in use' end
+    else
+        plate = generatePlate()
+        if not plate then return nil, 'no free plate' end
+    end
+
+    local id = exports.oxmysql:insert_async([[
+        INSERT INTO `bs_vehicles` (`plate`, `model`, `fuel`, `parts`, `missing`, `owner_character_id`, `locked`, `world_spawn`, `stored`)
+        VALUES (?, ?, 100.0, ?, '[]', ?, 1, 0, 1)
+    ]], { plate, model, json.encode(freshParts()), charId })
+    if not id then return nil, 'database insert failed' end
+    return plate
+end)
 
 -- bs_tester hooks
 exports('TesterRegister', function(plate, model, charId)

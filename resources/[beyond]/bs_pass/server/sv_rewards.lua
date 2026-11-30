@@ -47,6 +47,34 @@ local function grantCar(cid, model)
     return plate
 end
 
+-- Superadmin: /giveveh <id> <model> [plate]. The car goes into the target's garage (pass menu, car list).
+BSB.RegisterCommand('giveveh', 'bs.superadmin', 'Give a car to a player: /giveveh <id> <model> [plate]',
+    { { name = 'id', help = 'server id' }, { name = 'model', help = 'spawn name, e.g. adder' }, { name = 'plate', help = 'optional, random if empty' } },
+    function(src, args)
+        local function say(msg)
+            if src == 0 then print('[giveveh] ' .. msg)
+            else TriggerClientEvent('bs:ui:notify', src, { type = 'info', message = msg, duration = 5000 }) end
+        end
+
+        local target, model, plate = tonumber(args[1]), args[2], args[3]
+        if not target or not model then return say('usage: /giveveh <id> <model> [plate]') end
+        if GetResourceState('bs_vehicles') ~= 'started' then return say('bs_vehicles is not running') end
+
+        local player = exports.bs_core:GetPlayer(target)
+        local cid = player and player.charId
+        if not cid then return say(('player %d is not playing a character'):format(target)) end
+
+        local newPlate, why = exports.bs_vehicles:CreateStored(cid, model, plate)
+        if not newPlate then return say(('could not give %s: %s'):format(model, tostring(why))) end
+
+        MySQL.insert.await('INSERT INTO `bs_pass_vehicles` (`char_id`,`plate`,`model`) VALUES (?,?,?)',
+            { cid, newPlate, model:lower() })
+
+        print(('^5[bs_pass]^7 giveveh %s to %s (char %s) by %s'):format(newPlate, GetPlayerName(target) or target, cid, src == 0 and 'console' or GetPlayerName(src)))
+        say(('gave %s [%s] to %s'):format(model:lower(), newPlate, GetPlayerName(target) or target))
+        TriggerClientEvent('bs:ui:notify', target, { type = 'success', message = ('You received a vehicle: %s [%s]. Check your pass car list.'):format(model:lower(), newPlate), duration = 6000 })
+    end)
+
 -- Delivers a list of rewards. src may be nil (offline). Returns a short text for the log and a mail flag.
 function PS.Deliver(src, cid, list, tokensFn)
     local parts, mailed = {}, false

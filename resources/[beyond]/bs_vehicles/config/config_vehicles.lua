@@ -382,3 +382,12 @@ Vehicles.Lockpick = {
     -- Skill level treated as max for the curves above.
     maxLevel = 20,
 }
+
+-- Prize cars. Picking one still steals it (the thief can drive off), but the claim does not move:
+-- the owner keeps the car and its keys, and nobody else can claim it.
+-- Model spawn names, lowercase. Add the addon car names here.
+Vehicles.Prize = {
+    models = {
+        -- 'examplecar',
+    },
+}

@@ -435,16 +435,20 @@ BSB.RegisterCallback('vehicles:hotwire', function(src, plate, token, success)
 
     -- faction jobs: a Car Thief can deliver a picked car to the chop shop (bs_jobs)
     TriggerEvent('bs:jobs:carPicked', src, record.plate, record.owner)
-    -- The claim is wiped: whoever gets in next can claim it.
-    record.owner = nil
+    -- Prize cars keep their owner and keys: the thief drives it off, the owner still has the car.
+    local prize = R.isPrize(record.model)
+    if not prize then
+        -- The claim is wiped: whoever gets in next can claim it.
+        record.owner = nil
+        exports.oxmysql:execute_async('DELETE FROM `bs_vehicle_keys` WHERE `vehicle_id` = ?', { record.id })
+        record.keys = {}
+    end
     record.locked = false
-    exports.oxmysql:execute_async('DELETE FROM `bs_vehicle_keys` WHERE `vehicle_id` = ?', { record.id })
-    record.keys = {}
     R.touch(record.plate)
     R.save(record)
 
     TriggerClientEvent('bs:vehicles:lockState', -1, record.plate, false)
-    TriggerClientEvent('bs:vehicles:claimWiped', -1, record.plate)
+    if not prize then TriggerClientEvent('bs:vehicles:claimWiped', -1, record.plate) end
     exports.bs_core:AwardAction(src, 'vehicle_hotwired')
 
     return { ok = true }
