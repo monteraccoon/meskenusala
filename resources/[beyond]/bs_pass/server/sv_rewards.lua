@@ -39,10 +39,9 @@ end
 -- Owned car, put away. The player brings it out from the pass menu.
 local function grantCar(cid, model)
     if GetResourceState('bs_vehicles') ~= 'started' then return false end
-    local plate = exports.bs_vehicles:GeneratePlate()
-    local rec = plate and exports.bs_vehicles:TesterRegister(plate, model, cid)
-    if not rec then return false end
-    exports.bs_vehicles:AdminRemove(plate)  -- owned, so this stores it
+    -- Creates an owned car already in storage (AdminRemove would delete it instead)
+    local plate = exports.bs_vehicles:CreateStored(cid, model)
+    if not plate then return false end
     MySQL.insert.await('INSERT INTO `bs_pass_vehicles` (`char_id`,`plate`,`model`) VALUES (?,?,?)', { cid, plate, model })
     return plate
 end
