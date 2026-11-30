@@ -442,6 +442,7 @@ BSB.RegisterCallback('vehicles:hotwire', function(src, plate, token, success)
         record.owner = nil
         exports.oxmysql:execute_async('DELETE FROM `bs_vehicle_keys` WHERE `vehicle_id` = ?', { record.id })
         record.keys = {}
+        R.clearTempKeys(record.plate)
     end
     record.locked = false
     R.touch(record.plate)

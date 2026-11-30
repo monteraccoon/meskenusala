@@ -313,10 +313,19 @@ local function charIdOf(src)
 end
 
 -- An unowned car can't be locked, so abandoned cars stay usable
+-- Temporary keys from /givekeys. Memory only, so they end at a server restart.
+-- [plate] = { [charId] = true }
+local tempKeys = {}
+
+local function clearTempKeys(plate)
+    tempKeys[plate] = nil
+end
+
 local function hasKey(record, charId)
     if not record or not charId then return false end
     if not record.owner then return true end
     if tonumber(record.owner) == tonumber(charId) then return true end
+    if tempKeys[record.plate] and tempKeys[record.plate][tonumber(charId)] then return true end
     return record.keys[tonumber(charId)] == true
 end
 
@@ -436,9 +445,46 @@ BSB.RegisterCallback('vehicles:revokeKeys', function(src, plate)
     exports.oxmysql:execute_async(
         'DELETE FROM `bs_vehicle_keys` WHERE `vehicle_id` = ?', { record.id })
     record.keys = {}
+    clearTempKeys(record.plate)
 
     return { ok = true }
 end)
+
+-- /givekeys <id> <plate>: lend the keys of your own car until the server restarts.
+-- Only the owner can do it. Lent keys don't include the garage and aren't saved.
+BSB.RegisterCommand('givekeys', nil, 'Lend your car keys until the server restarts: /givekeys <id> <plate>',
+    { { name = 'id', help = 'server id' }, { name = 'plate', help = 'the car plate' } },
+    function(src, args)
+        local function say(msg)
+            if src == 0 then print('[givekeys] ' .. msg)
+            else TriggerClientEvent('bs:ui:notify', src, { type = 'info', message = msg, duration = 4000 }) end
+        end
+
+        local target, plate = tonumber(args[1]), clean(args[2])
+        if not target or not plate then return say('usage: /givekeys <id> <plate>') end
+
+        local record = get(plate)
+        if not record then return say('no vehicle with that plate') end
+
+        local charId = charIdOf(src)
+        if not charId or not record.owner or tonumber(record.owner) ~= tonumber(charId) then
+            return say('that car is not yours')
+        end
+
+        local targetChar = charIdOf(target)
+        if not targetChar then return say(('player %d is not playing a character'):format(target)) end
+        if tonumber(targetChar) == tonumber(charId) then return say('you already have the keys') end
+
+        tempKeys[record.plate] = tempKeys[record.plate] or {}
+        tempKeys[record.plate][tonumber(targetChar)] = true
+
+        say(('gave the keys for %s to player %d'):format(record.plate, target))
+        TriggerClientEvent('bs:ui:notify', target, {
+            type = 'success',
+            message = ('You have the keys for %s until the server restarts.'):format(record.plate),
+            duration = 5000,
+        })
+    end)
 
 -- Every vehicle this character can open. Feeds the "my vehicles" list.
 BSB.RegisterCallback('vehicles:mine', function(src)
@@ -1521,7 +1567,7 @@ VehReg = {
     get = get, save = save, touch = touch, clean = clean, payload = payload,
     charIdOf = charIdOf, hasKey = hasKey, nearPlate = nearPlate,
     registry = Registry, dirty = dirty, generatePlate = generatePlate, normalise = normalise,
-    isPrize = isPrize,
+    isPrize = isPrize, clearTempKeys = clearTempKeys,
 }
 
 -- Staff grant: an owned car, put away in storage. Returns the plate, or nil and a reason.
