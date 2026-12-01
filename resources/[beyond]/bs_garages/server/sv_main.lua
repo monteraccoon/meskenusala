@@ -14,6 +14,18 @@ local function findGarage(id)
     return nil
 end
 
+-- Inside a garage each character is alone in their own routing bucket. Everything else stays in bucket 0
+-- (the world, zombies included), so nothing outside sees or affects the garage.
+local BUCKET_BASE = 10000
+
+local function bucketFor(cid)
+    return BUCKET_BASE + cid
+end
+
+local function setBucket(src, bucket)
+    SetPlayerRoutingBucket(src, bucket)
+end
+
 local function trimPlate(plate)
     if type(plate) ~= 'string' then return nil end
     plate = plate:gsub('^%s+', ''):gsub('%s+$', ''):upper()
@@ -102,6 +114,8 @@ BSB.RegisterCallback('garage:enter', function(src, gid)
     local cap = capacity(cid, gid)
     while #cars > cap do table.remove(cars) end
 
+    setBucket(src, bucketFor(cid))
+
     return {
         ok = true,
         data = {
@@ -134,6 +148,13 @@ BSB.RegisterCallback('garage:store', function(src, gid, plate)
     return { ok = true, data = { plate = storedPlate, model = info } }
 end)
 
+-- Back to the world. Called when leaving, and by the client when it cannot leave on its own (death).
+BSB.RegisterCallback('garage:leave', function(src)
+    if not charIdOf(src) then return { ok = false } end
+    setBucket(src, 0)
+    return { ok = true }
+end)
+
 -- Take a car out. The player is moved to the door by the client; the car appears in front of it.
 BSB.RegisterCallback('garage:takeout', function(src, gid, plate)
     local cid = charIdOf(src)
@@ -153,6 +174,7 @@ BSB.RegisterCallback('garage:takeout', function(src, gid, plate)
     end
 
     MySQL.update.await('DELETE FROM `bs_garage_cars` WHERE `plate` = ?', { plate })
+    setBucket(src, 0)
     return { ok = true, data = { plate = plate } }
 end)
 
@@ -231,4 +253,13 @@ BSB.RegisterCallback('garage:upgrade', function(src, gid, interiorKey)
     tierCache[cid][gid] = { tier = nextTier, interior = key }
 
     return { ok = true, data = { tier = nextTier, slots = tcfg.slots } }
+end)
+
+-- If this resource stops while someone is inside, put them back in the world
+AddEventHandler('onResourceStop', function(resource)
+    if resource ~= GetCurrentResourceName() then return end
+    for _, id in ipairs(GetPlayers()) do
+        local src = tonumber(id)
+        if src and GetPlayerRoutingBucket(src) >= BUCKET_BASE then setBucket(src, 0) end
+    end
 end)

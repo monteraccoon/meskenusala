@@ -155,6 +155,8 @@ local function leave()
     DoScreenFadeOut(400)
     while not IsScreenFadedOut() do Wait(0) end
 
+    -- Back to the world before moving, so the player arrives in the shared bucket
+    call('garage:leave', 4000)
     despawnCars()
     local ped = PlayerPedId()
     SetEntityCoords(ped, g.door.x, g.door.y, g.door.z + 0.5, false, false, false, true)
@@ -324,7 +326,12 @@ end)
 
 CreateThread(function()
     while true do
-        if inGarage then
+        if inGarage and IsEntityDead(PlayerPedId()) then
+            -- Dead inside: the hospital respawn moves the player out, so drop the garage state now
+            despawnCars()
+            inGarage = nil
+            call('garage:leave', 4000)
+        elseif inGarage then
             local ped = PlayerPedId()
             local pos = GetEntityCoords(ped)
             local layout = inGarage.interior
