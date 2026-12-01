@@ -76,6 +76,7 @@ M.files = {
     -- Faction emblems on the registry row, safezone banner poles (bs_factions).
     '047_faction_emblems.sql',
     '048_backpack_refresh.sql',
+    '049_garages.sql',
 }
 
 local function ensureTrackingTable()

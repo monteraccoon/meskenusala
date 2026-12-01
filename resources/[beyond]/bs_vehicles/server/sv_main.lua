@@ -1473,6 +1473,31 @@ exports('AdminUnstore', function(plate, x, y, z, h)
     return true, record.model
 end)
 
+-- bs_garages: put an owned car away. The car leaves the world and is kept in storage.
+-- Returns true, model, or false and a reason. The caller checks garage capacity first.
+exports('GarageStore', function(src, plate)
+    plate = clean(plate)
+    local record = plate and get(plate)
+    local charId = charIdOf(src)
+    if not record or not charId or not record.owner or tonumber(record.owner) ~= tonumber(charId) then
+        return false, 'not your car'
+    end
+    if record.stored then return false, 'already in storage' end
+    if record.scrapped or record.wreckedAt then return false, 'car is wrecked' end
+    if not nearPlate(src, plate, 8.0) then return false, 'stand next to the car' end
+
+    for _, veh in ipairs(GetAllVehicles()) do
+        if clean(GetVehicleNumberPlateText(veh)) == plate then DeleteEntity(veh) end
+    end
+
+    record.stored = true
+    record.position = nil
+    lease[plate] = nil
+    save(record)
+    TriggerClientEvent('bs:vehicles:removed', -1, { plate })
+    return true, record.model, record.plate
+end)
+
 -- bs_crafting wreck salvage. Only a burnt-out wreck the player stands next to.
 exports('IsWreckNear', function(src, plate)
     local record = get(clean(plate) or '')
